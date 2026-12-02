@@ -58,13 +58,15 @@ for(let y=2;y<N-2;y+=1.35)for(let x=2;x<N-2;x+=1.35){
  const rise=((z01+z11)-(z00+z10))*.5,side=((z10+z11)-(z00+z01))*.5;
  const slope=Math.hypot(rise,side);
  const stone=Math.min(1,Math.max(0,(mean-1.6)*.52+slope*.62));
- if(v<.23||stone>.015||mean>=4.3)continue;
+ if(v<.23||stone>.001||mean>=1.55||slope>.12)continue;
  const patch=fractal(xx*.047+7,yy*.047+11),density=Math.max(0,Math.min(.88,(patch-.29)*2.65));
  if(hash(ix,iy,21)>density)continue;
  const species=Math.floor(hash(ix,iy,23)*9),age=.72+hash(ix,iy,24)*.67;
  trees.push({x:xx,y:yy,z,species,age});
 }
-trees.sort((a,b)=>(a.x+a.y)-(b.x+b.y));
+// Dessiner les arbres au fil des tuiles, pour respecter l'occlusion par le relief.
+const treesByTile=new Map();
+for(const t of trees){const x=Math.floor(t.x),y=Math.floor(t.y),k=y*N+x;if(!treesByTile.has(k))treesByTile.set(k,[]);treesByTile.get(k).push(t);}
 function drawTree(t){
  const px=(t.x-t.y)*TW/2,py=(t.x+t.y-N)*TH/2-t.z*43;
  if((px*zoom+panX)<-w/2-35||(px*zoom+panX)>w/2+35||(py*zoom+panY)<-h/2-100||(py*zoom+panY)>h/2+40)return;
@@ -102,8 +104,8 @@ const slope=Math.hypot(rise,side),rgb=colorFor(v,z,slope,x,y);
 const light=v<.145?0:Math.max(-45,Math.min(35,(-rise+side)*32));
 const col="rgb("+rgb.map(q=>Math.round(Math.max(0,Math.min(255,q+light)))).join(",")+")";
 fillQuad(p0,p1,p2,p3,col);
+const tileTrees=treesByTile.get(y*N+x);if(tileTrees)for(const t of tileTrees)drawTree(t);
 }
-for(const t of trees)drawTree(t);
 ctx.restore();
 }
 let pointers=new Map(),lastDist=0;
