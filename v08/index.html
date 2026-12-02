@@ -36,8 +36,8 @@ function fillQuad(a,b,c,d,color){ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(
 function mix(a,b,t){return a.map((v,i)=>v*(1-t)+b[i]*t)}
 function colorFor(v,z,slope,x,y){
 if(v<.025)return [23,75,96];
-if(v<.085)return [49,123,140];
-if(v<.145)return [201,191,143];
+if(v<.10)return [49,123,140];
+if(v<.185)return [201,191,143];
 const texture=fractal(x*.12+19,y*.12+3);
 let rgb=mix([77,126,69],[123,153,87],Math.min(1,Math.max(0,texture*.95)));
 const stone=Math.min(1,Math.max(0,(z-1.6)*.52+slope*.62));
