@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>Monde Isométrique — prototype</title><style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#102633;color:#fff;font-family:system-ui}canvas{display:block;width:100%;height:100%;touch-action:none}#hud{position:fixed;top:10px;left:10px;background:#102633dd;padding:10px;border-radius:8px;pointer-events:none}#buttons{position:fixed;right:12px;bottom:15px;display:flex;gap:8px}button{background:#173a46;color:white;border:1px solid #93b7a7;border-radius:10px;font-size:23px;width:50px;height:50px}#help{position:fixed;bottom:12px;left:12px;background:#102633bb;padding:7px;border-radius:7px;font-size:12px;pointer-events:none}</style></head><body><canvas id="c"></canvas><div id="hud"><b>MONDE ISOMÉTRIQUE</b><div style="font-size:12px">Prototype 1.1 · Forêts améliorées (test)</div></div><div id="buttons"><button id="minus">−</button><button id="plus">+</button><button id="home">⌂</button></div><div id="help">Glisser : déplacer · Pincer : zoomer</div><script>
+"use strict";
+const c=document.getElementById("c"),ctx=c.getContext("2d");let w=0,h=0,panX=0,panY=0,zoom=1.1;const N=140,TW=42,TH=22;
+function resize(){let d=Math.min(devicePixelRatio||1,2);w=innerWidth;h=innerHeight;c.width=w*d;c.height=h*d;ctx.setTransform(d,0,0,d,0,0);draw()}addEventListener("resize",resize);
+function hash(x,y,k=0){let a=Math.sin(x*127.1+y*311.7+k*74.7)*43758.5453;return a-Math.floor(a)}
+function noise(x,y){let a=Math.floor(x),b=Math.floor(y),u=x-a,v=y-b;u=u*u*(3-2*u);v=v*v*(3-2*v);let p=hash(a,b),q=hash(a+1,b),r=hash(a,b+1),s=hash(a+1,b+1);return (p+(q-p)*u)*(1-v)+(r+(s-r)*u)*v}
+const continents=[[-.54,-.48,.37,.31],[.52,-.49,.34,.30],[-.54,.48,.32,.31],[.52,.46,.36,.33],[0,0,.23,.22]];
+function terrain(x,y){let nx=x/N*2-1,ny=y/N*2-1,land=-2;for(let [cx,cy,rx,ry] of continents){let dx=(nx-cx)/rx,dy=(ny-cy)/ry;let dist=Math.sqrt(dx*dx+dy*dy);let v=1-dist+noise(nx*10+1,ny*10+1)*.34+noise(nx*27,ny*27)*.15;land=Math.max(land,v)}let island=noise(nx*17+10,ny*17+10);land=Math.max(land,(island-.77)*2.1-.1);return land}
+// v0.4 : chaînes de crêtes, vallées et ombrage progressif, sans ajout d'objets.
+const V=N+1,elev=new Float32Array(V*V),land=new Float32Array(N*N);
+function fractal(x,y){return noise(x,y)*.55+noise(x*2.03+17,y*2.03+9)*.3+noise(x*4.07+31,y*4.07+22)*.15}
+function altitude(x,y){
+const coast=terrain(x,y),inland=Math.max(0,Math.min(1,(coast-.12)*3.2));
+if(!inland)return 0;
+const nx=x/N*2-1,ny=y/N*2-1;
+let range=0;
+for(let i=0;i<continents.length;i++){
+const [cx,cy,rx,ry]=continents[i],dx=(nx-cx)/rx,dy=(ny-cy)/ry;
+const angle=[-.46,.71,.32,-.58,.2][i],along=dx*Math.cos(angle)+dy*Math.sin(angle),across=-dx*Math.sin(angle)+dy*Math.cos(angle);
+const bend=Math.sin(along*4.4+i)*.15+Math.sin(along*9.1+i*2)*.055;
+const width=.24+.09*noise(along*2.8+i,3+i);
+const spine=Math.exp(-Math.pow((across-bend)/width,2));
+const segment=.7+.5*fractal(along*3.2+i*9,across*2+i*4);
+const taper=Math.max(0,Math.min(1,(1.02-Math.abs(along))/.28));
+range=Math.max(range,spine*segment*taper);
+}
+const ridges=fractal(x*.053+27,y*.053+41),folds=fractal(x*.027+7,y*.027+17);
+const hills=.12+.34*folds;
+const rugged=Math.pow(Math.max(0,(ridges-.29)/.71),1.35);
+return inland*(hills+range*(2.6+5.4*rugged));
+}
+for(let y=0;y<V;y++)for(let x=0;x<V;x++)elev[y*V+x]=altitude(x,y);
+for(let y=0;y<N;y++)for(let x=0;x<N;x++)land[y*N+x]=terrain(x+.5,y+.5);
+function fillQuad(a,b,c,d,color){ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.lineTo(c[0],c[1]);ctx.lineTo(d[0],d[1]);ctx.closePath();ctx.fill();}
+function mix(a,b,t){return a.map((v,i)=>v*(1-t)+b[i]*t)}
+function colorFor(v,z,slope,x,y){
+if(v<.025)return [23,75,96];
+if(v<.10)return [49,123,140];
+if(v<.185)return [201,191,143];
+const texture=fractal(x*.12+19,y*.12+3);
+let rgb=mix([77,126,69],[123,153,87],Math.min(1,Math.max(0,texture*.95)));
+const stone=Math.min(1,Math.max(0,(z-1.6)*.52+slope*.62));
+rgb=mix(rgb,[120,124,111],stone);
+const snow=Math.min(1,Math.max(0,(z-4.3)*.95));
+rgb=mix(rgb,[221,224,218],snow);
+return rgb;
+}
+
+// Forêts déterministes : neuf essences, bosquets mixtes, densités variables.
+const trees=[];
+for(let y=2;y<N-2;y+=1.05)for(let x=2;x<N-2;x+=1.05){
+ const xx=x+(hash(x|0,y|0,12)-.5)*1.1,yy=y+(hash(x|0,y|0,13)-.5)*1.1;
+ const ix=Math.floor(xx),iy=Math.floor(yy),v=land[iy*N+ix],z=elev[iy*V+ix];
+ // Un arbre ne pousse que sur une tuile herbeuse : ni sable, ni roche, ni neige.
+ const z00=elev[iy*V+ix],z10=elev[iy*V+ix+1],z01=elev[(iy+1)*V+ix],z11=elev[(iy+1)*V+ix+1];
+ const mean=(z00+z10+z01+z11)/4;
+ const rise=((z01+z11)-(z00+z10))*.5,side=((z10+z11)-(z00+z01))*.5;
+ const slope=Math.hypot(rise,side);
+ const stone=Math.min(1,Math.max(0,(mean-1.6)*.52+slope*.62));
+ if(v<.23||stone>.001||mean>=1.55||slope>.12)continue;
+ const patch=fractal(xx*.047+7,yy*.047+11),density=Math.max(0,Math.min(.88,(patch-.24)*3.2));
+ if(hash(ix,iy,21)>density)continue;
+ const species=Math.floor(hash(ix,iy,23)*9),age=.72+hash(ix,iy,24)*.67;
+ trees.push({x:xx,y:yy,z,species,age});
+}
+// Dessiner les arbres au fil des tuiles, pour respecter l'occlusion par le relief.
+const treesByTile=new Map();
+for(const t of trees){const x=Math.floor(t.x),y=Math.floor(t.y),k=y*N+x;if(!treesByTile.has(k))treesByTile.set(k,[]);treesByTile.get(k).push(t);}
+
+// Palmiers exclusivement sur les tuiles de sable, avec tailles et regroupements variés.
+const palmsByTile=new Map();
+for(let y=1;y<N-1;y++)for(let x=1;x<N-1;x++){
+ const v=land[y*N+x];if(v<.10||v>=.185)continue;
+ const z00=elev[y*V+x],z10=elev[y*V+x+1],z01=elev[(y+1)*V+x],z11=elev[(y+1)*V+x+1];
+ const mean=(z00+z10+z01+z11)/4;
+ const slope=Math.hypot(((z01+z11)-(z00+z10))*.5,((z10+z11)-(z00+z01))*.5);
+ if(mean>1.3||slope>.12)continue;
+ const grove=noise(x*.12+19,y*.12+7),chance=.16+.55*grove;
+ if(hash(x,y,91)>chance)continue;
+ const t={x:x+.25+hash(x,y,92)*.5,y:y+.25+hash(x,y,93)*.5,z:mean,age:.7+hash(x,y,94)*.6,angle:(hash(x,y,95)-.5)*.55};
+ palmsByTile.set(y*N+x,[t]);
+}
+
+const rocksByTile=new Map();
+for(let y=1;y<N-1;y++)for(let x=1;x<N-1;x++){
+ const v=land[y*N+x];if(v<.185)continue;
+ const a=elev[y*V+x],b=elev[y*V+x+1],d=elev[(y+1)*V+x],e=elev[(y+1)*V+x+1];
+ const z=(a+b+d+e)/4,slope=Math.hypot((d+e-a-b)/2,(b+e-a-d)/2);
+ const rocky=Math.max(0,Math.min(1,(z-1.3)*.65+slope*.8));
+ const chance=.018+rocky*.21;
+ if(hash(x,y,141)>chance)continue;
+ const kind=rocky>.42?2:hash(x,y,142)>.7?1:0;
+ const t={x:x+.3+hash(x,y,143)*.4,y:y+.3+hash(x,y,144)*.4,z,kind,size:.65+hash(x,y,145)*.65};
+ rocksByTile.set(y*N+x,[t]);
+}
+function drawRock(t){
+ const px=(t.x-t.y)*TW/2,py=(t.x+t.y-N)*TH/2-t.z*43,s=t.size;
+ ctx.save();ctx.translate(px,py);
+ const count=t.kind===0?1:t.kind===1?3:5;
+ for(let i=0;i<count;i++){
+  const dx=(hash(i,t.x,151)-.5)*12*s,dy=(hash(i,t.y,152)-.5)*5*s;
+  const r=(t.kind===0?4.5:3.3+hash(i,t.x,153)*2)*s;
+  ctx.fillStyle="#3c4846";ctx.beginPath();ctx.ellipse(dx+1,dy+1,r*1.1,r*.48,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle="#777d76";ctx.beginPath();ctx.moveTo(dx-r,dy);ctx.lineTo(dx-r*.4,dy-r*.8);ctx.lineTo(dx+r*.4,dy-r*.9);ctx.lineTo(dx+r,dy);ctx.lineTo(dx+r*.3,dy+r*.25);ctx.closePath();ctx.fill();
+  ctx.fillStyle="#b1b2a7";ctx.beginPath();ctx.moveTo(dx-r,dy);ctx.lineTo(dx-r*.4,dy-r*.8);ctx.lineTo(dx,dy-r*.4);ctx.lineTo(dx-r*.1,dy+r*.1);ctx.closePath();ctx.fill();
+ }
+ ctx.restore();
+}
+function drawPalm(t){
+ const px=(t.x-t.y)*TW/2,py=(t.x+t.y-N)*TH/2-t.z*43,s=t.age;
+ ctx.save();ctx.translate(px,py);
+ ctx.fillStyle="#1d382b55";ctx.beginPath();ctx.ellipse(3*s,1*s,6*s,2*s,0,0,Math.PI*2);ctx.fill();
+ ctx.strokeStyle="#87643b";ctx.lineWidth=2.1*s;ctx.lineCap="round";
+ ctx.beginPath();ctx.moveTo(0,0);ctx.quadraticCurveTo(-3*s,-10*s,t.angle*9*s,-18*s);ctx.stroke();
+ const tx=t.angle*9*s,ty=-18*s;
+ for(let i=0;i<7;i++){
+  const a=i*Math.PI*2/7+.3,dx=Math.cos(a)*11*s,dy=Math.sin(a)*5*s;
+  ctx.strokeStyle=i%2?"#4e8d37":"#78ad39";ctx.lineWidth=2.8*s;
+  ctx.beginPath();ctx.moveTo(tx,ty);ctx.quadraticCurveTo(tx+dx*.55,ty+dy-5*s,tx+dx,ty+dy+3*s);ctx.stroke();
+  ctx.strokeStyle="#a5bf4a";ctx.lineWidth=.75*s;
+  ctx.beginPath();ctx.moveTo(tx,ty);ctx.lineTo(tx+dx*.8,ty+dy);ctx.stroke();
+ }
+ ctx.restore();
+}
+function drawTree(t){
+ const px=(t.x-t.y)*TW/2,py=(t.x+t.y-N)*TH/2-t.z*43;
+ if((px*zoom+panX)<-w/2-55||(px*zoom+panX)>w/2+55||(py*zoom+panY)<-h/2-120||(py*zoom+panY)>h/2+60)return;
+ const s=t.age,sp=t.species,conifer=sp>=3&&sp<=5;
+ ctx.save();ctx.translate(px,py);
+ ctx.fillStyle="#19352766";ctx.beginPath();ctx.ellipse(3*s,1.5*s,7*s,2.7*s,0,0,Math.PI*2);ctx.fill();
+ ctx.strokeStyle="#715039";ctx.lineWidth=2.2*s;ctx.lineCap="round";
+ ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,-12*s);ctx.stroke();
+ const colors=[["#264b27","#427d35","#6b9b45","#a1bd61"],["#35532b","#61863a","#85a74c","#a9c46d"],["#47612b","#759643","#9abf55","#bed37a"],["#214c35","#397451","#4c9063","#81ad7a"],["#1b4a32","#2f7050","#41825c","#7bab70"],["#224936","#356b4e","#508b64","#84aa77"],["#733c21","#b45d2a","#d88a36","#edae57"],["#2b5127","#4d7e35","#79a548","#a2c46b"],["#365c29","#638c3c","#8eae55","#b5cc75"]];
+ const palette=colors[sp];
+ if(conifer){
+  for(let i=2;i>=0;i--){
+   const top=(-25+i*5)*s,base=(-7+i*2)*s,r=(5.4+i*.9)*s;
+   ctx.fillStyle=palette[0];ctx.beginPath();ctx.moveTo(0,top);ctx.lineTo(-r,base);ctx.lineTo(r,base);ctx.closePath();ctx.fill();
+   ctx.fillStyle=palette[1];ctx.beginPath();ctx.moveTo(0,top);ctx.lineTo(-r,base);ctx.lineTo(0,base-1.5*s);ctx.closePath();ctx.fill();
+   ctx.strokeStyle=palette[3];ctx.lineWidth=.8*s;ctx.beginPath();ctx.moveTo(-r*.2,top+3*s);ctx.lineTo(-r*.65,base-2*s);ctx.stroke();
+  }
+ }else{
+  const crownY=-16*s,rad=(sp===8?7.2:8.7)*s;
+  ctx.fillStyle=palette[0];ctx.beginPath();ctx.ellipse(1.3*s,crownY+2*s,rad*1.12,rad*.86,0,0,Math.PI*2);ctx.fill();
+  const blobs=[[-.62,.12,.58],[-.34,-.53,.65],[.36,-.65,.63],[.79,-.08,.54],[.25,.42,.67],[-.42,.51,.55]];
+  for(let i=0;i<blobs.length;i++){
+   const [bx,by,br]=blobs[i],variation=(hash(t.x*13+i,t.y*11,70)-.5)*.23;
+   ctx.fillStyle=palette[i%3===0?1:i%3===1?2:1];ctx.beginPath();
+   ctx.ellipse((bx+variation)*rad,crownY+by*rad,br*rad,br*rad*.82,0,0,Math.PI*2);ctx.fill();
+  }
+  for(let i=0;i<9;i++){
+   const a=hash(t.x*9+i,t.y*7,81)*Math.PI*2,r=Math.sqrt(hash(t.x*8+i,t.y*5,82))*.73*rad;
+   ctx.fillStyle=i%3===0?palette[3]:palette[2];ctx.beginPath();ctx.ellipse(Math.cos(a)*r-.8*s,crownY+Math.sin(a)*r*.7-1.3*s,1.25*s,1*s,0,0,Math.PI*2);ctx.fill();
+  }
+ }
+ ctx.restore();
+}
+function draw(){if(!w)return;ctx.fillStyle="#174459";ctx.fillRect(0,0,w,h);ctx.save();ctx.translate(w/2+panX,h/2+panY);ctx.scale(zoom,zoom);
+const scale=43;
+for(let s=0;s<N*2-1;s++)for(let x=Math.max(0,s-N+1);x<=Math.min(N-1,s);x++){
+const y=s-x,px=(x-y)*TW/2,py=(x+y-N)*TH/2;
+if(px*zoom+panX<-w/2-TW||px*zoom+panX>w/2+TW||py*zoom+panY<-h/2-480||py*zoom+panY>h/2+TH+210)continue;
+const z00=elev[y*V+x],z10=elev[y*V+x+1],z11=elev[(y+1)*V+x+1],z01=elev[(y+1)*V+x];
+const p0=[px,py-z00*scale],p1=[px+TW/2,py+TH/2-z10*scale],p2=[px,py+TH-z11*scale],p3=[px-TW/2,py+TH/2-z01*scale];
+const v=land[y*N+x],z=(z00+z10+z11+z01)*.25;
+const rise=((z01+z11)-(z00+z10))*.5,side=((z10+z11)-(z00+z01))*.5;
+const slope=Math.hypot(rise,side),rgb=colorFor(v,z,slope,x,y);
+const light=v<.145?0:Math.max(-45,Math.min(35,(-rise+side)*32));
+const col="rgb("+rgb.map(q=>Math.round(Math.max(0,Math.min(255,q+light)))).join(",")+")";
+fillQuad(p0,p1,p2,p3,col);
+const tileTrees=treesByTile.get(y*N+x);if(tileTrees)for(const t of tileTrees)drawTree(t);
+const tilePalms=palmsByTile.get(y*N+x);if(tilePalms)for(const t of tilePalms)drawPalm(t);
+const tileRocks=rocksByTile.get(y*N+x);if(tileRocks)for(const t of tileRocks)drawRock(t);
+}
+ctx.restore();
+}
+let pointers=new Map(),lastDist=0;
+c.addEventListener("pointerdown",e=>{c.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY})});
+c.addEventListener("pointermove",e=>{if(!pointers.has(e.pointerId))return;let old=pointers.get(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.size===1){panX+=e.clientX-old.x;panY+=e.clientY-old.y}else if(pointers.size===2){let a=[...pointers.values()],dist=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);if(lastDist)zoom=Math.max(.35,Math.min(3,zoom*dist/lastDist));lastDist=dist}draw()});
+function end(e){pointers.delete(e.pointerId);lastDist=0}c.addEventListener("pointerup",end);c.addEventListener("pointercancel",end);
+document.getElementById("minus").onclick=()=>{zoom=Math.max(.35,zoom/1.3);draw()};document.getElementById("plus").onclick=()=>{zoom=Math.min(3,zoom*1.3);draw()};document.getElementById("home").onclick=()=>{panX=panY=0;zoom=1.1;draw()};resize();
+</script></body></html>
