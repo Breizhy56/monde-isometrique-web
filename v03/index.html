@@ -31,7 +31,7 @@ if(v<.025)col="#174b60";else if(v<.085)col="#328092";else if(v<.145)col="#d4c591
 else if(z>2.45)col="#c8c9c1";else if(z>1.75)col="#9b9d91";else if(z>1.08)col="#77886a";else if(z>.52)col="#6d9562";else {const r=noise(x*.085,y*.085);col=r>.65?"#779e62":r>.38?"#669653":"#58894d";}
 const rise=((z01+z11)-(z00+z10))*.5,side=((z10+z11)-(z00+z01))*.5;
 const shade=Math.max(-20,Math.min(20,(-rise+side)*15));
-if(v>=.145){const rgb=col.match(/\w\w/g).slice(1).map(h=>parseInt(h,16));col="rgb("+rgb.map(q=>Math.max(0,Math.min(255,Math.round(q+shade)))).join(",")+")";}
+if(v>=.145){const rgb=col.match(/[0-9a-f]{2}/gi).map(h=>parseInt(h,16));col="rgb("+rgb.map(q=>Math.max(0,Math.min(255,Math.round(q+shade)))).join(",")+")";}
 fillQuad(p0,p1,p2,p3,col);
 }
 ctx.restore();
