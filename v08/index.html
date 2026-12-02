@@ -52,7 +52,13 @@ const trees=[];
 for(let y=2;y<N-2;y+=1.35)for(let x=2;x<N-2;x+=1.35){
  const xx=x+(hash(x|0,y|0,12)-.5)*1.1,yy=y+(hash(x|0,y|0,13)-.5)*1.1;
  const ix=Math.floor(xx),iy=Math.floor(yy),v=land[iy*N+ix],z=elev[iy*V+ix];
- if(v<.23||z>2.35)continue;
+ // Un arbre ne pousse que sur une tuile herbeuse : ni sable, ni roche, ni neige.
+ const z00=elev[iy*V+ix],z10=elev[iy*V+ix+1],z01=elev[(iy+1)*V+ix],z11=elev[(iy+1)*V+ix+1];
+ const mean=(z00+z10+z01+z11)/4;
+ const rise=((z01+z11)-(z00+z10))*.5,side=((z10+z11)-(z00+z01))*.5;
+ const slope=Math.hypot(rise,side);
+ const stone=Math.min(1,Math.max(0,(mean-1.6)*.52+slope*.62));
+ if(v<.23||stone>.015||mean>=4.3)continue;
  const patch=fractal(xx*.047+7,yy*.047+11),density=Math.max(0,Math.min(.88,(patch-.29)*2.65));
  if(hash(ix,iy,21)>density)continue;
  const species=Math.floor(hash(ix,iy,23)*9),age=.72+hash(ix,iy,24)*.67;
