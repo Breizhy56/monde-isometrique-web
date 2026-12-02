@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>Monde Isométrique — prototype</title><style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#102633;color:#fff;font-family:system-ui}canvas{display:block;width:100%;height:100%;touch-action:none}#hud{position:fixed;top:10px;left:10px;background:#102633dd;padding:10px;border-radius:8px;pointer-events:none}#buttons{position:fixed;right:12px;bottom:15px;display:flex;gap:8px}button{background:#173a46;color:white;border:1px solid #93b7a7;border-radius:10px;font-size:23px;width:50px;height:50px}#help{position:fixed;bottom:12px;left:12px;background:#102633bb;padding:7px;border-radius:7px;font-size:12px;pointer-events:none}</style></head><body><canvas id="c"></canvas><div id="hud"><b>MONDE ISOMÉTRIQUE</b><div style="font-size:12px">Prototype 1.4 · Reliefs et végétation (test)</div></div><div id="buttons"><button id="minus">−</button><button id="plus">+</button><button id="home">⌂</button></div><div id="help">Glisser : déplacer · Pincer : zoomer</div><script>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>Monde Isométrique — prototype</title><style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#102633;color:#fff;font-family:system-ui}canvas{display:block;width:100%;height:100%;touch-action:none}#hud{position:fixed;top:10px;left:10px;background:#102633dd;padding:10px;border-radius:8px;pointer-events:none}#buttons{position:fixed;right:12px;bottom:15px;display:flex;gap:8px}button{background:#173a46;color:white;border:1px solid #93b7a7;border-radius:10px;font-size:23px;width:50px;height:50px}#help{position:fixed;bottom:12px;left:12px;background:#102633bb;padding:7px;border-radius:7px;font-size:12px;pointer-events:none}</style></head><body><canvas id="c"></canvas><div id="hud"><b>MONDE ISOMÉTRIQUE</b><div style="font-size:12px">Prototype 1.5 · Reliefs corrigés (test)</div></div><div id="buttons"><button id="minus">−</button><button id="plus">+</button><button id="home">⌂</button></div><div id="help">Glisser : déplacer · Pincer : zoomer</div><script>
 "use strict";
 const c=document.getElementById("c"),ctx=c.getContext("2d");let w=0,h=0,panX=0,panY=0,zoom=1.1;const N=140,TW=42,TH=22;
 function resize(){let d=Math.min(devicePixelRatio||1,2);w=innerWidth;h=innerHeight;c.width=w*d;c.height=h*d;ctx.setTransform(d,0,0,d,0,0);draw()}addEventListener("resize",resize);
@@ -40,11 +40,15 @@ function draw(){
    let py=base-alt;
    let col=v<.02?"#164b62":v<.09?"#3b8890":beach?"#d1c48b":mountain?(alt>88?"#d6d6cf":alt>67?"#a7a69d":"#868b80"):r>.61?"#59834c":r>.36?"#67934f":"#85a65c";
    ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px+tw/2,py+th/2);ctx.lineTo(px,py+th);ctx.lineTo(px-tw/2,py+th/2);ctx.closePath();ctx.fill();
-   if(v>=.16&&alt>4){
-    let h1=elevation(x+1,y,terrain(x+1,y),r),h2=elevation(x,y+1,terrain(x,y+1),r);
-    ctx.fillStyle=mountain?"#626962":"#496c46";
-    if(alt>h1+2){ctx.globalAlpha=.22;ctx.beginPath();ctx.moveTo(px+tw/2,py+th/2);ctx.lineTo(px,py+th);ctx.lineTo(px,base+th);ctx.lineTo(px+tw/2,base+th/2);ctx.closePath();ctx.fill();ctx.globalAlpha=1}
-    if(alt>h2+2){ctx.globalAlpha=.16;ctx.beginPath();ctx.moveTo(px-tw/2,py+th/2);ctx.lineTo(px,py+th);ctx.lineTo(px,base+th);ctx.lineTo(px-tw/2,base+th/2);ctx.closePath();ctx.fill();ctx.globalAlpha=1}
+   // Ombrage doux des versants : aucune paroi verticale entre les tuiles.
+   if(v>=.205&&alt>5){
+    const east=elevation(x+1,y,terrain(x+1,y),r);
+    const south=elevation(x,y+1,terrain(x,y+1),r);
+    const slope=(alt-east)*.55+(alt-south)*.45;
+    ctx.fillStyle=slope>0?"#1b2b30":"#e6e5cd";
+    ctx.globalAlpha=Math.min(.14,Math.abs(slope)*.005);
+    ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px+tw/2,py+th/2);ctx.lineTo(px,py+th);ctx.lineTo(px-tw/2,py+th/2);ctx.closePath();ctx.fill();
+    ctx.globalAlpha=1;
    }
    if(beach&&hash(x,y,19)>.975)palm(px,py+th*.65,x*719+y*131);
    if(grass&&hash(x,y,6)>.944)oak(px,py+th*.65,x*719+y*131,.65+hash(x,y,7)*.55);
