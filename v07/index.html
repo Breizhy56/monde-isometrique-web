@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>Monde Isométrique — prototype</title><style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#102633;color:#fff;font-family:system-ui}canvas{display:block;width:100%;height:100%;touch-action:none}#hud{position:fixed;top:10px;left:10px;background:#102633dd;padding:10px;border-radius:8px;pointer-events:none}#buttons{position:fixed;right:12px;bottom:15px;display:flex;gap:8px}button{background:#173a46;color:white;border:1px solid #93b7a7;border-radius:10px;font-size:23px;width:50px;height:50px}#help{position:fixed;bottom:12px;left:12px;background:#102633bb;padding:7px;border-radius:7px;font-size:12px;pointer-events:none}</style></head><body><canvas id="c"></canvas><div id="hud"><b>MONDE ISOMÉTRIQUE</b><div style="font-size:12px">Prototype 0.7 · Terrain sans rivières ni lacs</div></div><div id="buttons"><button id="minus">−</button><button id="plus">+</button><button id="home">⌂</button></div><div id="help">Glisser : déplacer · Pincer : zoomer</div><script>
+"use strict";
+const c=document.getElementById("c"),ctx=c.getContext("2d");let w=0,h=0,panX=0,panY=0,zoom=1.1;const N=140,TW=42,TH=22;
+function resize(){let d=Math.min(devicePixelRatio||1,2);w=innerWidth;h=innerHeight;c.width=w*d;c.height=h*d;ctx.setTransform(d,0,0,d,0,0);draw()}addEventListener("resize",resize);
+function hash(x,y,k=0){let a=Math.sin(x*127.1+y*311.7+k*74.7)*43758.5453;return a-Math.floor(a)}
+function noise(x,y){let a=Math.floor(x),b=Math.floor(y),u=x-a,v=y-b;u=u*u*(3-2*u);v=v*v*(3-2*v);let p=hash(a,b),q=hash(a+1,b),r=hash(a,b+1),s=hash(a+1,b+1);return (p+(q-p)*u)*(1-v)+(r+(s-r)*u)*v}
+const continents=[[-.54,-.48,.37,.31],[.52,-.49,.34,.30],[-.54,.48,.32,.31],[.52,.46,.36,.33],[0,0,.23,.22]];
+function terrain(x,y){let nx=x/N*2-1,ny=y/N*2-1,land=-2;for(let [cx,cy,rx,ry] of continents){let dx=(nx-cx)/rx,dy=(ny-cy)/ry;let dist=Math.sqrt(dx*dx+dy*dy);let v=1-dist+noise(nx*10+1,ny*10+1)*.34+noise(nx*27,ny*27)*.15;land=Math.max(land,v)}let island=noise(nx*17+10,ny*17+10);land=Math.max(land,(island-.77)*2.1-.1);return land}
+// v0.4 : chaînes de crêtes, vallées et ombrage progressif, sans ajout d'objets.
+const V=N+1,elev=new Float32Array(V*V),land=new Float32Array(N*N);
+function fractal(x,y){return noise(x,y)*.55+noise(x*2.03+17,y*2.03+9)*.3+noise(x*4.07+31,y*4.07+22)*.15}
+function altitude(x,y){
+const coast=terrain(x,y),inland=Math.max(0,Math.min(1,(coast-.12)*3.2));
+if(!inland)return 0;
+const nx=x/N*2-1,ny=y/N*2-1;
+let range=0;
+for(let i=0;i<continents.length;i++){
+const [cx,cy,rx,ry]=continents[i],dx=(nx-cx)/rx,dy=(ny-cy)/ry;
+const angle=[-.46,.71,.32,-.58,.2][i],along=dx*Math.cos(angle)+dy*Math.sin(angle),across=-dx*Math.sin(angle)+dy*Math.cos(angle);
+const bend=Math.sin(along*4.4+i)*.15+Math.sin(along*9.1+i*2)*.055;
+const width=.24+.09*noise(along*2.8+i,3+i);
+const spine=Math.exp(-Math.pow((across-bend)/width,2));
+const segment=.7+.5*fractal(along*3.2+i*9,across*2+i*4);
+const taper=Math.max(0,Math.min(1,(1.02-Math.abs(along))/.28));
+range=Math.max(range,spine*segment*taper);
+}
+const ridges=fractal(x*.053+27,y*.053+41),folds=fractal(x*.027+7,y*.027+17);
+const hills=.12+.34*folds;
+const rugged=Math.pow(Math.max(0,(ridges-.29)/.71),1.35);
+return inland*(hills+range*(2.6+5.4*rugged));
+}
+for(let y=0;y<V;y++)for(let x=0;x<V;x++)elev[y*V+x]=altitude(x,y);
+for(let y=0;y<N;y++)for(let x=0;x<N;x++)land[y*N+x]=terrain(x+.5,y+.5);
+function fillQuad(a,b,c,d,color){ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.lineTo(c[0],c[1]);ctx.lineTo(d[0],d[1]);ctx.closePath();ctx.fill();}
+function mix(a,b,t){return a.map((v,i)=>v*(1-t)+b[i]*t)}
+function colorFor(v,z,slope,x,y){
+if(v<.025)return [23,75,96];
+if(v<.085)return [49,123,140];
+if(v<.145)return [201,191,143];
+const texture=fractal(x*.12+19,y*.12+3);
+let rgb=mix([77,126,69],[123,153,87],Math.min(1,Math.max(0,texture*.95)));
+const stone=Math.min(1,Math.max(0,(z-1.6)*.52+slope*.62));
+rgb=mix(rgb,[120,124,111],stone);
+const snow=Math.min(1,Math.max(0,(z-4.3)*.95));
+rgb=mix(rgb,[221,224,218],snow);
+return rgb;
+}
+function draw(){if(!w)return;ctx.fillStyle="#174459";ctx.fillRect(0,0,w,h);ctx.save();ctx.translate(w/2+panX,h/2+panY);ctx.scale(zoom,zoom);
+const scale=43;
+for(let s=0;s<N*2-1;s++)for(let x=Math.max(0,s-N+1);x<=Math.min(N-1,s);x++){
+const y=s-x,px=(x-y)*TW/2,py=(x+y-N)*TH/2;
+if(px*zoom+panX<-w/2-TW||px*zoom+panX>w/2+TW||py*zoom+panY<-h/2-480||py*zoom+panY>h/2+TH+210)continue;
+const z00=elev[y*V+x],z10=elev[y*V+x+1],z11=elev[(y+1)*V+x+1],z01=elev[(y+1)*V+x];
+const p0=[px,py-z00*scale],p1=[px+TW/2,py+TH/2-z10*scale],p2=[px,py+TH-z11*scale],p3=[px-TW/2,py+TH/2-z01*scale];
+const v=land[y*N+x],z=(z00+z10+z11+z01)*.25;
+const rise=((z01+z11)-(z00+z10))*.5,side=((z10+z11)-(z00+z01))*.5;
+const slope=Math.hypot(rise,side),rgb=colorFor(v,z,slope,x,y);
+const light=v<.145?0:Math.max(-45,Math.min(35,(-rise+side)*32));
+const col="rgb("+rgb.map(q=>Math.round(Math.max(0,Math.min(255,q+light)))).join(",")+")";
+fillQuad(p0,p1,p2,p3,col);
+}
+ctx.restore();
+}
+let pointers=new Map(),lastDist=0;
+c.addEventListener("pointerdown",e=>{c.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY})});
+c.addEventListener("pointermove",e=>{if(!pointers.has(e.pointerId))return;let old=pointers.get(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.size===1){panX+=e.clientX-old.x;panY+=e.clientY-old.y}else if(pointers.size===2){let a=[...pointers.values()],dist=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);if(lastDist)zoom=Math.max(.35,Math.min(3,zoom*dist/lastDist));lastDist=dist}draw()});
+function end(e){pointers.delete(e.pointerId);lastDist=0}c.addEventListener("pointerup",end);c.addEventListener("pointercancel",end);
+document.getElementById("minus").onclick=()=>{zoom=Math.max(.35,zoom/1.3);draw()};document.getElementById("plus").onclick=()=>{zoom=Math.min(3,zoom*1.3);draw()};document.getElementById("home").onclick=()=>{panX=panY=0;zoom=1.1;draw()};resize();
+</script></body></html>
