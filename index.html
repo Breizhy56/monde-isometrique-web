@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>Monde Isométrique — prototype</title><style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#102633;color:#fff;font-family:system-ui}canvas{display:block;width:100%;height:100%;touch-action:none}#hud{position:fixed;top:10px;left:10px;background:#102633dd;padding:10px;border-radius:8px;pointer-events:none}#buttons{position:fixed;right:12px;bottom:15px;display:flex;gap:8px}button{background:#173a46;color:white;border:1px solid #93b7a7;border-radius:10px;font-size:23px;width:50px;height:50px}#help{position:fixed;bottom:12px;left:12px;background:#102633bb;padding:7px;border-radius:7px;font-size:12px;pointer-events:none}</style></head><body><canvas id="c"></canvas><div id="hud"><b>MONDE ISOMÉTRIQUE</b><div style="font-size:12px">Prototype 1.3 · Chênes détaillés (test)</div></div><div id="buttons"><button id="minus">−</button><button id="plus">+</button><button id="home">⌂</button></div><div id="help">Glisser : déplacer · Pincer : zoomer</div><script>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>Monde Isométrique — prototype</title><style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#102633;color:#fff;font-family:system-ui}canvas{display:block;width:100%;height:100%;touch-action:none}#hud{position:fixed;top:10px;left:10px;background:#102633dd;padding:10px;border-radius:8px;pointer-events:none}#buttons{position:fixed;right:12px;bottom:15px;display:flex;gap:8px}button{background:#173a46;color:white;border:1px solid #93b7a7;border-radius:10px;font-size:23px;width:50px;height:50px}#help{position:fixed;bottom:12px;left:12px;background:#102633bb;padding:7px;border-radius:7px;font-size:12px;pointer-events:none}</style></head><body><canvas id="c"></canvas><div id="hud"><b>MONDE ISOMÉTRIQUE</b><div style="font-size:12px">Prototype 1.4 · Reliefs et végétation (test)</div></div><div id="buttons"><button id="minus">−</button><button id="plus">+</button><button id="home">⌂</button></div><div id="help">Glisser : déplacer · Pincer : zoomer</div><script>
 "use strict";
 const c=document.getElementById("c"),ctx=c.getContext("2d");let w=0,h=0,panX=0,panY=0,zoom=1.1;const N=140,TW=42,TH=22;
 function resize(){let d=Math.min(devicePixelRatio||1,2);w=innerWidth;h=innerHeight;c.width=w*d;c.height=h*d;ctx.setTransform(d,0,0,d,0,0);draw()}addEventListener("resize",resize);
@@ -7,7 +7,52 @@ function hash(x,y,k=0){let a=Math.sin(x*127.1+y*311.7+k*74.7)*43758.5453;return 
 function noise(x,y){let a=Math.floor(x),b=Math.floor(y),u=x-a,v=y-b;u=u*u*(3-2*u);v=v*v*(3-2*v);let p=hash(a,b),q=hash(a+1,b),r=hash(a,b+1),s=hash(a+1,b+1);return (p+(q-p)*u)*(1-v)+(r+(s-r)*u)*v}
 const continents=[[-.54,-.48,.37,.31],[.52,-.49,.34,.30],[-.54,.48,.32,.31],[.52,.46,.36,.33],[0,0,.23,.22]];
 function terrain(x,y){let nx=x/N*2-1,ny=y/N*2-1,land=-2;for(let [cx,cy,rx,ry] of continents){let dx=(nx-cx)/rx,dy=(ny-cy)/ry;let dist=Math.sqrt(dx*dx+dy*dy);let v=1-dist+noise(nx*10+1,ny*10+1)*.34+noise(nx*27,ny*27)*.15;land=Math.max(land,v)}let island=noise(nx*17+10,ny*17+10);land=Math.max(land,(island-.77)*2.1-.1);return land}
-function draw(){if(!w)return;ctx.fillStyle="#12384b";ctx.fillRect(0,0,w,h);ctx.save();ctx.translate(w/2+panX,h/2+panY);ctx.scale(zoom,zoom);let tw=TW,th=TH;for(let s=0;s<N*2-1;s++){for(let x=Math.max(0,s-N+1);x<=Math.min(N-1,s);x++){let y=s-x,px=(x-y)*tw/2,py=(x+y-N)*th/2;if(px*zoom+panX<-w/2-tw||px*zoom+panX>w/2+tw||py*zoom+panY<-h/2-th||py*zoom+panY>h/2+th)continue;let v=terrain(x,y),r=noise(x*.09,y*.09);let col=v<.02?"#164b62":v<.09?"#3b8890":v<.16?"#d1c48b":r>.77?"#8b877b":r>.59?"#527e48":r>.34?"#62934e":"#84a85d";ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px+tw/2,py+th/2);ctx.lineTo(px,py+th);ctx.lineTo(px-tw/2,py+th/2);ctx.closePath();ctx.fill();if(v>=.16&&r<=.77&&hash(x,y,6)>.956){oak(px,py+th*.65,x*719+y*131,.65+hash(x,y,7)*.55)}}}ctx.restore()}
+function elevation(x,y,v,r){
+ if(v<.16)return 0;
+ let ridge=Math.pow(Math.max(0,noise(x*.037+11,y*.037+4)-.39)/.61,1.8);
+ let detail=noise(x*.085+2,y*.085+9)*.26;
+ return Math.max(0,(ridge+detail-.13)*105);
+}
+function palm(px,py,seed){
+ ctx.save();ctx.translate(px,py);
+ ctx.fillStyle="#183a2d55";ctx.beginPath();ctx.ellipse(6,2,12,4,0,0,Math.PI*2);ctx.fill();
+ ctx.strokeStyle="#916c3f";ctx.lineWidth=2.8;ctx.beginPath();ctx.moveTo(0,0);ctx.quadraticCurveTo(3,-11,2,-23);ctx.stroke();
+ for(let i=0;i<7;i++){let a=i*Math.PI*2/7+hash(seed,1)*.4,dx=Math.cos(a)*15,dy=Math.sin(a)*7;
+ ctx.strokeStyle=i%2?"#4d9d43":"#70b34b";ctx.lineWidth=3.2;ctx.beginPath();ctx.moveTo(2,-23);ctx.quadraticCurveTo(2+dx*.7,-29+dy*.3,2+dx,-21+dy);ctx.stroke()}
+ ctx.restore()
+}
+function rock(px,py,seed,scale=1){
+ ctx.save();ctx.translate(px,py);ctx.scale(scale,scale);
+ ctx.fillStyle="#414b4755";ctx.beginPath();ctx.ellipse(2,2,7,3,0,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle="#6b706c";ctx.beginPath();ctx.moveTo(-6,0);ctx.lineTo(-3,-6);ctx.lineTo(3,-8);ctx.lineTo(7,-2);ctx.lineTo(5,2);ctx.lineTo(-4,2);ctx.closePath();ctx.fill();
+ ctx.fillStyle="#a5a9a0";ctx.beginPath();ctx.moveTo(-6,0);ctx.lineTo(-3,-6);ctx.lineTo(3,-8);ctx.lineTo(0,-1);ctx.closePath();ctx.fill();ctx.restore()
+}
+function draw(){
+ if(!w)return;ctx.fillStyle="#12384b";ctx.fillRect(0,0,w,h);
+ ctx.save();ctx.translate(w/2+panX,h/2+panY);ctx.scale(zoom,zoom);
+ const tw=TW,th=TH;
+ for(let s=0;s<N*2-1;s++){
+  for(let x=Math.max(0,s-N+1);x<=Math.min(N-1,s);x++){
+   let y=s-x,px=(x-y)*tw/2,base=(x+y-N)*th/2;
+   if(px*zoom+panX<-w/2-tw*3||px*zoom+panX>w/2+tw*3||base*zoom+panY<-h/2-210||base*zoom+panY>h/2+210)continue;
+   let v=terrain(x,y),r=noise(x*.09,y*.09),alt=elevation(x,y,v,r);
+   let mountain=alt>39,beach=v>=.09&&v<.205,grass=v>=.205&&!mountain;
+   let py=base-alt;
+   let col=v<.02?"#164b62":v<.09?"#3b8890":beach?"#d1c48b":mountain?(alt>88?"#d6d6cf":alt>67?"#a7a69d":"#868b80"):r>.61?"#59834c":r>.36?"#67934f":"#85a65c";
+   ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px+tw/2,py+th/2);ctx.lineTo(px,py+th);ctx.lineTo(px-tw/2,py+th/2);ctx.closePath();ctx.fill();
+   if(v>=.16&&alt>4){
+    let h1=elevation(x+1,y,terrain(x+1,y),r),h2=elevation(x,y+1,terrain(x,y+1),r);
+    ctx.fillStyle=mountain?"#626962":"#496c46";
+    if(alt>h1+2){ctx.globalAlpha=.22;ctx.beginPath();ctx.moveTo(px+tw/2,py+th/2);ctx.lineTo(px,py+th);ctx.lineTo(px,base+th);ctx.lineTo(px+tw/2,base+th/2);ctx.closePath();ctx.fill();ctx.globalAlpha=1}
+    if(alt>h2+2){ctx.globalAlpha=.16;ctx.beginPath();ctx.moveTo(px-tw/2,py+th/2);ctx.lineTo(px,py+th);ctx.lineTo(px,base+th);ctx.lineTo(px-tw/2,base+th/2);ctx.closePath();ctx.fill();ctx.globalAlpha=1}
+   }
+   if(beach&&hash(x,y,19)>.975)palm(px,py+th*.65,x*719+y*131);
+   if(grass&&hash(x,y,6)>.944)oak(px,py+th*.65,x*719+y*131,.65+hash(x,y,7)*.55);
+   if((mountain||grass)&&hash(x,y,22)>.977)rock(px,py+th*.6,x*13+y*71,.55+hash(x,y,23)*.55);
+  }
+ }
+ ctx.restore()
+}
 
 // Chênes de test : uniquement sur les tuiles herbeuses, jamais sur sable, roche ou eau.
 function oak(px,py,seed,scale){
